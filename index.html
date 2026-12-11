@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hollow Wheel — throw your own vase</title>
+<meta name="claude:search" content="An interactive 3D pottery store demo for a fictional ceramics studio. Visitors shape a vase on a spinning potter's wheel by dragging the clay, pick a glaze, fire it in a kiln animation and see the finished piece on a shelf. It works like a live 3D product configurator for an online shop, with real-time price, size and volume.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&display=swap">
+<style>
+/* VOICE: a small, proud studio — quiet, tactile, a little playful
+   IDEA: the potter's bench — wheel, glaze tiles, kiln, a paper price tag on string
+   PICTURE: the live 3D pot on its wheel, filling the first screen
+   COLOUR and TYPE: raw-clay pink ground, wet-slate ink, celadon accent; Instrument Serif + Inter Tight
+   LAYOUT: full-bleed stage, tools along the bench below the pot, maker's tag pinned at right */
+:root{color-scheme:light dark;--bg:light-dark(#e6c7b1,#1b2328);--ink:light-dark(#1f2a30,#f0e4d9);--soft:light-dark(#6b5446,#a9998c);--card:light-dark(#f6ece3,#26313a);--line:light-dark(#1f2a3022,#f0e4d922);--acc:#5f9a80;--kiln:#ff6a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter Tight",system-ui,sans-serif;overflow-x:clip;transition:background .8s}
+body.shelf{--bg:light-dark(#d9cdbf,#20262b)}
+h1,h2,.serif{font-family:"Instrument Serif",Georgia,serif;font-weight:400}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:absolute;inset:0 0 auto 0;z-index:5;display:flex;align-items:center;gap:28px;padding:18px max(4vw,16px);pointer-events:none}
+.top>*{pointer-events:auto}
+.mark{display:flex;align-items:center;gap:10px;font-family:"Instrument Serif",serif;font-size:26px;letter-spacing:-.01em}
+.mark svg{width:30px;height:30px}
+.top nav{display:flex;gap:22px;margin-left:auto;font-size:15px}
+.top nav a{color:inherit;text-decoration:none;opacity:.75}.top nav a:hover{opacity:1}
+.cart{border:1px solid var(--line);border-radius:99px;padding:6px 14px;background:transparent;cursor:pointer}
+@media(max-width:700px){.top nav a{display:none}}
+</style>
+<header class="top">
+  <div class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="26" rx="13" ry="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M11 25c-3-5-3-9 0-12 1.5-1.5 1.5-4 0-6h10c-1.5 2-1.5 4.5 0 6 3 3 3 7 0 12" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Hollow Wheel</div>
+  <nav><a href="#how">The pieces</a><a href="#how">Studio</a><a href="#maker">Journal</a><button class="cart" id="cartBtn">Basket · <span id="cartN">0</span></button></nav>
+</header>
+
+<style>
+.stage{position:relative;height:100svh;min-height:640px;overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.intro{position:absolute;left:max(4vw,16px);top:96px;max-width:430px;z-index:2;pointer-events:none}
+.intro h1{font-size:clamp(44px,6.2vw,84px);line-height:.95;margin:0 0 14px;letter-spacing:-.02em;text-wrap:balance}
+.intro h1 i{opacity:.9}
+.intro p{margin:0;font-size:17px;color:var(--soft);max-width:34ch}
+.hint{position:absolute;left:50%;top:40%;transform:translate(250px,-50%);z-index:2;pointer-events:none;font-family:"Instrument Serif",serif;font-style:italic;font-size:22px;display:flex;align-items:center;gap:8px;transition:opacity .6s}
+.hint svg{width:70px;height:40px}
+.hint.gone{opacity:0}
+.temp{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:3;opacity:0;transition:opacity .4s}
+.temp.on{opacity:1}
+.temp div{font-family:"Instrument Serif",serif;font-size:clamp(70px,13vw,190px);color:#fff3e6;text-shadow:0 0 40px #ff7a2a,0 0 90px #ff5a00;line-height:1;text-align:center}
+.temp small{display:block;font-family:"Inter Tight",sans-serif;font-size:15px;letter-spacing:.02em;text-shadow:none;color:#ffe3c9;margin-top:10px}
+.glow{position:absolute;inset:0;pointer-events:none;z-index:1;background:radial-gradient(circle at 50% 55%,#ffb35c 0%,#ff5a00 30%,#5a1300 75%,#1c0600 100%);opacity:0;mix-blend-mode:multiply;transition:opacity .2s}
+.grain{position:absolute;inset:-50%;pointer-events:none;z-index:4;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:gr 1.2s steps(4) infinite}
+@keyframes gr{25%{transform:translate(3%,-2%)}50%{transform:translate(-2%,3%)}75%{transform:translate(2%,2%)}}
+.loading{position:absolute;inset:0;display:grid;place-items:center;font-family:"Instrument Serif",serif;font-size:24px;font-style:italic;z-index:2}
+</style>
+<section class="stage" id="stage">
+  <canvas id="c" aria-label="3D potter's wheel. Drag on the clay to shape the vase; drag the background to look around."></canvas>
+  <div class="loading" id="loading">Wedging the clay…</div>
+  <div class="glow" id="glow"></div>
+  <div class="intro">
+    <h1>Throw your <i>own</i> vase.</h1>
+    <p>Pull the clay on the wheel, dip it in glaze, and fire it. We make the one you made, by hand, in our studio.</p>
+  </div>
+  <div class="hint" id="hint"><svg viewBox="0 0 70 40" aria-hidden="true"><path d="M66 30C48 36 26 34 8 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M6 24l2-11 10 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>drag the clay</div>
+  <div class="temp" id="temp"><div><span id="tempN">20</span>°C<small id="tempS">Kiln heating · cone 10</small></div></div>
+  <div class="grain"></div>
+</section>
+
+<style>
+.bench{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.9fr);gap:clamp(20px,3vw,44px);padding:0 max(4vw,16px) clamp(32px,5vw,64px);margin-top:-210px;position:relative;z-index:6;align-items:end}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tool{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:16px 16px 18px}
+.tool h3{margin:0 0 10px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;color:var(--soft)}
+.tool h3 b{font-weight:500;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:99px;padding:8px 12px;font-size:14px;cursor:pointer;min-height:38px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.row{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px}
+.row label{width:58px;color:var(--soft)}
+input[type=range]{flex:1;accent-color:var(--ink);height:28px}
+.glazes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.gz{aspect-ratio:1;border-radius:50%;border:0;cursor:pointer;position:relative;box-shadow:inset 0 -6px 12px #0004,inset 0 4px 8px #fff5,0 2px 6px #0003;transition:transform .2s}
+.gz:hover{transform:translateY(-2px)}
+.gz[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:3px}
+.gname{margin-top:10px;font-size:14px;min-height:42px}
+.gname b{font-family:"Instrument Serif",serif;font-size:20px;font-weight:400}
+.fire{width:100%;margin-top:6px;border:0;border-radius:14px;padding:14px;background:#1c1210;color:#ffd8b8;font-weight:600;cursor:pointer;position:relative;overflow:hidden;min-height:48px}
+.fire::before{content:"";position:absolute;inset:auto 0 0 0;height:4px;background:linear-gradient(90deg,#ff5a00,#ffb35c,#ff5a00);background-size:200%;animation:fl 2s linear infinite}
+@keyframes fl{to{background-position:200%}}
+.fire:disabled{opacity:.5;cursor:default}
+.mini{display:flex;gap:6px;margin-top:10px}
+.mini button{flex:1;border:1px solid var(--line);background:transparent;border-radius:10px;padding:8px;font-size:13px;cursor:pointer;min-height:38px}
+.tag{position:relative;background:#f3ead8;color:#2a2018;border-radius:6px 22px 22px 6px;padding:22px 24px 22px 54px;box-shadow:0 18px 40px #0003;transform:rotate(-1.5deg);font-size:14px}
+.tag::before{content:"";position:absolute;left:18px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--bg);box-shadow:inset 0 1px 3px #0005}
+.tag::after{content:"";position:absolute;left:-60px;top:50%;width:84px;height:1.5px;background:#7a5a40;transform:rotate(-8deg);transform-origin:right}
+.tag h2{font-size:30px;line-height:1.05;margin:0 0 4px}
+.tag .by{color:#7a6452;margin-bottom:14px}
+.tag dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 16px}
+.tag dt{color:#7a6452}.tag dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.price{display:flex;align-items:baseline;justify-content:space-between;border-top:1px dashed #2a201855;padding-top:12px}
+.price span{font-family:"Instrument Serif",serif;font-size:40px;line-height:1}
+.reserve{margin-top:14px;width:100%;border:0;border-radius:12px;background:#2a2018;color:#f3ead8;padding:13px;font-weight:600;cursor:pointer;min-height:46px}
+.stamp{position:absolute;right:18px;top:16px;border:1.5px solid #b5452a;color:#b5452a;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:600;transform:rotate(8deg);opacity:0;transition:opacity .4s}
+.stamp.on{opacity:.9}
+@media(max-width:980px){.bench{grid-template-columns:minmax(0,1fr);margin-top:-60px}.tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tools .tool:last-child{grid-column:1/-1}.tag{transform:none;max-width:460px}}
+@media(max-width:600px){.stage{height:78svh;min-height:520px}.intro{top:76px}.hint{display:none}.intro p{font-size:15px;max-width:30ch}.bench{margin-top:0;padding-top:16px}.tools{grid-template-columns:minmax(0,1fr)}.tag::after{display:none}}
+</style>
+<section class="bench" aria-label="Make your piece">
+  <div class="tools">
+    <div class="tool">
+      <h3>1 · Form <b id="formName">Moon jar</b></h3>
+      <div class="chips" id="forms"></div>
+      <div class="row"><label for="h">Height</label><input id="h" type="range" min="8" max="36" step="1" value="26"><span id="hv">26 cm</span></div>
+      <div class="row"><label for="sp">Wheel</label><input id="sp" type="range" min="0" max="100" value="45"></div>
+      <div class="mini"><button id="undo">Undo</button><button id="reset">Fresh clay</button></div>
+    </div>
+    <div class="tool">
+      <h3>2 · Glaze <b id="gState">unglazed</b></h3>
+      <div class="glazes" id="glazes"></div>
+      <div class="gname" id="gname">Pick a glaze. It goes on chalky — the kiln does the rest.</div>
+    </div>
+    <div class="tool">
+      <h3>3 · Kiln <b id="kState">cold</b></h3>
+      <button class="fire" id="fire">Fire it · 1305°C</button>
+      <div class="mini"><button id="vWheel" aria-pressed="true">On the wheel</button><button id="vShelf" aria-pressed="false">On a shelf</button></div>
+      <div class="gname" style="color:var(--soft)">Eleven hours of firing, shown in four seconds.</div>
+    </div>
+  </div>
+  <aside class="tag" aria-live="polite">
+    <div class="stamp" id="stamp">Fired</div>
+    <h2 id="tName">Moon jar</h2>
+    <div class="by" id="tBy">Shaped by you · raw clay</div>
+    <dl>
+      <dt>Height</dt><dd id="tH">26 cm</dd>
+      <dt>Widest</dt><dd id="tW">25 cm</dd>
+      <dt>Holds</dt><dd id="tV">—</dd>
+      <dt>Weight</dt><dd id="tKg">—</dd>
+      <dt>Ready</dt><dd>in 3 weeks</dd>
+    </dl>
+    <div class="price"><small>One of one</small><span id="tP">$—</span></div>
+    <button class="reserve" id="reserve">Reserve this piece</button>
+  </aside>
+</section>
+
+<style>
+.how{padding:clamp(40px,6vw,96px) max(4vw,16px);border-top:1px solid var(--line)}
+.how h2{font-size:clamp(34px,4.4vw,56px);line-height:1.02;margin:0 0 34px;max-width:18ch;text-wrap:balance}
+.pts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px);max-width:1240px}
+.pts h3{font-family:"Instrument Serif",serif;font-weight:400;font-size:26px;margin:0 0 6px}
+.pts p{margin:0;color:var(--soft);max-width:38ch}
+.pts .n{display:block;width:44px;height:44px;margin-bottom:14px}
+@media(max-width:760px){.pts{grid-template-columns:minmax(0,1fr)}}
+.maker{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:baseline;justify-content:space-between;padding:26px max(4vw,16px) 40px;border-top:1px solid var(--line);font-size:15px}
+.maker a{color:inherit}
+.maker .note{color:var(--soft);font-size:13px;flex-basis:100%}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);background:#1f2a30;color:#f0e4d9;padding:12px 18px;border-radius:12px;opacity:0;transition:.35s;z-index:20;max-width:90vw;font-size:15px}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+<section class="how" id="how">
+  <h2>What a product page can feel like when it’s alive.</h2>
+  <div class="pts">
+    <div><svg class="n" viewBox="0 0 44 44" aria-hidden="true"><path d="M8 34c6-8 6-16 0-24M36 34c-6-8-6-16 0-24" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse cx="22" cy="36" rx="16" ry="3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><h3>Customers make it, not just view it</h3><p>Every drag reshapes the piece, and the size, volume and price update as they go. Browsing turns into owning before they’ve checked out.</p></div>
+    <div><svg class="n" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="15" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M14 18c3 6 3 11 2 16M24 10c1 6 4 9 4 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><h3>Materials that behave like the real thing</h3><p>Gloss that catches the room, glaze that pools in the throwing lines and drips past the dip line, a bare clay foot. Shoppers see what arrives.</p></div>
+    <div><svg class="n" viewBox="0 0 44 44" aria-hidden="true"><rect x="13" y="6" width="18" height="32" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 32h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><h3>One link, any phone</h3><p>Runs in the browser with no app and no plugin. It drops into an existing store, Shopify included, as a block on the product page.</p></div>
+  </div>
+</section>
+<footer class="maker" id="maker">
+  <div><span class="serif" style="font-size:22px">Built by Nishkarsh Kundoliya</span>, freelance developer — 3D, web and automation.</div>
+  <div><a href="https://drive.google.com/file/d/1RAqC6KRmDTHcomBIyp_p3xXpHVuywZaD/view?usp=sharing">Resume</a> · <a href="https://www.linkedin.com/in/nishkarsh-kundoliya-026203242/">LinkedIn</a> · <a href="https://github.com/nishkarsh1215">GitHub</a></div>
+  <div class="note">Hollow Wheel is a made-up studio for this concept demo. Prices and timings are sample values.</div>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+{
+const $=id=>document.getElementById(id);
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600)};
+const rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- data ---------- */
+const FORMS={
+  'Moon jar':{h:26,r:[.62,1.02,1.22,1.26,1.08,.62,.66]},
+  'Bud vase':{h:24,r:[.5,.72,.78,.56,.24,.17,.3]},
+  'Amphora':{h:32,r:[.36,.78,.98,.86,.48,.3,.46]},
+  'Tumbler':{h:13,r:[.55,.57,.59,.61,.63,.65,.68]},
+  'Bowl':{h:9,r:[.42,.86,1.12,1.28,1.38,1.44,1.5]}
+};
+const GLAZES=[
+  {k:'celadon',n:'Celadon',d:'Pale jade that pools darker in every throwing line.',base:'#8dbca4',deep:'#3f7a62',rim:'#d3e8db',rough:.1,drip:'#4f8a72',drips:14,speck:0,extra:0},
+  {k:'tenmoku',n:'Tenmoku',d:'Near-black iron glaze that breaks to rust at the rim.',base:'#2b1710',deep:'#0d0503',rim:'#a4562a',rough:.08,drip:'#120806',drips:10,speck:.25,sc:'#7a4020',extra:6},
+  {k:'shino',n:'Shino',d:'Milky, with fire-orange blushes and tiny pinholes.',base:'#ebdac6',deep:'#d68f5e',rim:'#c56c40',rough:.32,drip:'#d99a6a',drips:6,speck:1,sc:'#8a5a3c',extra:4},
+  {k:'cobalt',n:'Cobalt flow',d:'Satin white with cobalt running down from the lip.',base:'#f2efe8',deep:'#d9d5cb',rim:'#1d47a6',rough:.14,drip:'#1d47a6',drips:22,speck:0,extra:8,flow:1},
+  {k:'ash',n:'Wood ash',d:'Olive runs where the ash melted, flecked with iron.',base:'#9b9a58',deep:'#55652f',rim:'#cdbd7a',rough:.24,drip:'#4d5e28',drips:30,speck:.6,sc:'#32321c',extra:5}
+];
+const K=7,T=.075,FOOT=.03,FLOOR=.13,BASE_Y=.14;
+let knots=[...FORMS['Moon jar'].r],H=2.6,formName='Moon jar',glaze=null,fired=false,view='wheel';
+const hist=[];const pushHist=()=>{hist.push({k:[...knots],H,formName});if(hist.length>40)hist.shift()};
+
+/* ---------- renderer ---------- */
+const cv=$('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputColorSpace=THREE.SRGBColorSpace;
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+scene.environment=new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(),.04).texture;
+const cam=new THREE.PerspectiveCamera(30,1,.1,100);cam.position.set(0,3.4,9.6);
+const ctl=new OrbitControls(cam,cv);ctl.enablePan=false;ctl.enableDamping=true;ctl.minDistance=5;ctl.maxDistance=15;ctl.maxPolarAngle=1.5;ctl.target.set(0,1.3,0);
+
+scene.add(new THREE.HemisphereLight(0xfff1e4,0x6b4a3a,.55));
+const key=new THREE.DirectionalLight(0xfff0e0,2.2);key.position.set(-4,7,5);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-4,right:4,top:5,bottom:-2,near:1,far:20});key.shadow.radius=6;key.shadow.bias=-.0005;scene.add(key);
+const rim=new THREE.DirectionalLight(0xc8e0ff,1.3);rim.position.set(5,3,-5);scene.add(rim);
+
+/* ---------- canvas textures ---------- */
+function rng(s){return()=>(s=(s*16807)%2147483647,(s-1)/2147483646)}
+function mk(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+// rings bump: outer half only (v 0..0.5 → canvas bottom half)
+const ringC=mk(8,1024),rx=ringC.getContext('2d');
+{const r=rng(7);rx.fillStyle='#808080';rx.fillRect(0,0,8,1024);for(let y=512;y<1024;y+=2){const a=Math.sin(y*.21)*.5+.5;rx.fillStyle=`rgba(${a>.55?255:0},${a>.55?255:0},${a>.55?255:0},${.12+r()*.18})`;rx.fillRect(0,y,8,2)}}
+const ringT=new THREE.CanvasTexture(ringC);ringT.wrapS=THREE.RepeatWrapping;
+
+const W=1024,HH=1024;
+function paint(ctx,g,mask){
+  const r=rng(g.k.length*991+7),mid=HH/2,dip=mid+HH*.4;
+  const gl=mask?`rgb(255,${Math.round(g.rough*255)},0)`:null;
+  ctx.fillStyle=mask?'rgb(0,235,0)':'#a9735a';ctx.fillRect(0,0,W,HH);
+  if(!mask){const cr=rng(3);for(let i=0;i<1500;i++){ctx.fillStyle=cr()<.5?'#7d4f3a66':'#c99a7c55';ctx.fillRect(cr()*W,mid+cr()*mid,2,2)}}
+  // inside (top half): full glaze, pooled floor
+  if(mask){ctx.fillStyle=gl;ctx.fillRect(0,0,W,mid)}else{const gr=ctx.createLinearGradient(0,0,0,mid);gr.addColorStop(0,g.deep);gr.addColorStop(.35,g.base);gr.addColorStop(.96,g.base);gr.addColorStop(1,g.rim);ctx.fillStyle=gr;ctx.fillRect(0,0,W,mid)}
+  // outside: dipped to a wavy line
+  ctx.beginPath();ctx.moveTo(0,mid);ctx.lineTo(W,mid);
+  for(let x=W;x>=0;x-=16)ctx.lineTo(x,dip+Math.sin(x*.012)*9+Math.sin(x*.041)*4);ctx.closePath();
+  if(mask)ctx.fillStyle=gl;else{const gr=ctx.createLinearGradient(0,mid,0,dip);gr.addColorStop(0,g.rim);gr.addColorStop(.09,g.flow?g.rim:g.base);gr.addColorStop(g.flow?.2:.12,g.base);gr.addColorStop(.85,g.base);gr.addColorStop(1,g.deep);ctx.fillStyle=gr}
+  ctx.fill();
+  // drips (wrap around the seam)
+  for(let i=0;i<g.drips;i++){
+    const x=r()*W,w=5+r()*13,top=g.flow?mid+6:dip-30,len=(g.flow?60+r()*330:14+r()*90);
+    for(const ox of[0,-W,W]){const X=x+ox;if(X<-40||X>W+40)continue;
+      if(mask)ctx.fillStyle=gl;else{const gr=ctx.createLinearGradient(0,top,0,top+len);gr.addColorStop(0,g.flow?g.drip:g.base);gr.addColorStop(1,g.drip);ctx.fillStyle=gr}
+      ctx.beginPath();ctx.moveTo(X-w/2,top);ctx.bezierCurveTo(X-w/2,top+len*.6,X-w*.35,top+len,X,top+len+w*.5);ctx.bezierCurveTo(X+w*.35,top+len,X+w/2,top+len*.6,X+w/2,top);ctx.fill();
+      ctx.beginPath();ctx.arc(X,top+len,w*.62,0,7);ctx.fill()}}
+  // speckle / pinholes last (mask skips)
+  if(!mask&&g.speck){for(let i=0;i<g.speck*2600;i++){const y=r()*dip;ctx.fillStyle=g.sc+(r()<.5?'aa':'66');const s=1+r()*2.2;ctx.fillRect(r()*W,y,s,s)}}
+}
+const glazeTex={};
+function texFor(g){
+  if(glazeTex[g.k])return glazeTex[g.k];
+  const c=mk(W,HH),m=mk(W,HH),raw=mk(W,HH);paint(c.getContext('2d'),g,false);paint(m.getContext('2d'),g,true);
+  const rc=raw.getContext('2d');rc.filter='saturate(.3) brightness(1.22) contrast(.8)';rc.drawImage(c,0,0);
+  const t=new THREE.CanvasTexture(c),mt=new THREE.CanvasTexture(m),rt=new THREE.CanvasTexture(raw);
+  for(const x of[t,mt,rt]){x.wrapS=THREE.RepeatWrapping;x.anisotropy=8}t.colorSpace=rt.colorSpace=THREE.SRGBColorSpace;
+  return glazeTex[g.k]={t,mt,rt};
+}
+
+/* ---------- materials ---------- */
+const clayMat=new THREE.MeshStandardMaterial({color:0xb27b5d,roughness:.5,bumpMap:ringT,bumpScale:1.4,emissive:0x000000});
+const rawMat=new THREE.MeshStandardMaterial({roughness:.95,bumpMap:ringT,bumpScale:1.2});
+const firedMat=new THREE.MeshPhysicalMaterial({roughness:1,clearcoat:1,clearcoatRoughness:.06,bumpMap:ringT,bumpScale:.5,envMapIntensity:1.1});
+
+/* ---------- pot geometry ---------- */
+const pot=new THREE.Mesh(new THREE.BufferGeometry(),clayMat);pot.castShadow=true;pot.receiveShadow=true;
+const potG=new THREE.Group();potG.add(pot);potG.position.y=BASE_Y;scene.add(potG);
+let profile=[];
+function buildPot(){
+  const pts=knots.map((r,i)=>new THREE.Vector2(Math.max(.14,r),FOOT+(H-FOOT)*i/(K-1)));
+  const sp=new THREE.SplineCurve(pts).getPoints(70);
+  const outer=[new THREE.Vector2(0,0),new THREE.Vector2(sp[0].x*.86,0),new THREE.Vector2(sp[0].x*.97,FOOT*.4),...sp];
+  const top=sp[sp.length-1];
+  const lip=[new THREE.Vector2(top.x-T*.15,top.y+.025),new THREE.Vector2(top.x-T*.55,top.y+.035),new THREE.Vector2(top.x-T*.92,top.y+.012)];
+  const inner=[];for(let i=sp.length-1;i>=0;i--){const p=sp[i];if(p.y<FLOOR)break;inner.push(new THREE.Vector2(Math.max(.05,p.x-T),p.y))}
+  inner.push(new THREE.Vector2(Math.max(.05,sp[2].x-T)*.9,FLOOR),new THREE.Vector2(0,FLOOR));
+  const all=[...outer,...lip,...inner],nO=outer.length+1;
+  profile=all;
+  const g=new THREE.LatheGeometry(all,128);
+  // uv.y: outer → 0..0.5 by arc length, lip+inner → 0.5..1
+  const L=[0];for(let i=1;i<all.length;i++)L.push(L[i-1]+all[i].distanceTo(all[i-1]));
+  const vO=L[nO-1],vT=L[all.length-1];
+  const vs=L.map((l,j)=>j<nO?.5*l/vO:.5+.5*(l-vO)/(vT-vO));
+  const uv=g.attributes.uv,n=all.length;for(let i=0;i<uv.count;i++)uv.setY(i,vs[i%n]);uv.needsUpdate=true;
+  pot.geometry.dispose();pot.geometry=g;
+  updateTag();
+}
+
+/* ---------- wheel + shelf ---------- */
+const wheel=new THREE.Group();scene.add(wheel);
+const metal=new THREE.MeshStandardMaterial({color:0x8c8f92,metalness:.85,roughness:.32});
+const head=new THREE.Mesh(new THREE.CylinderGeometry(1.75,1.75,.12,96),metal);head.position.y=.08;head.receiveShadow=true;head.castShadow=true;wheel.add(head);
+const slip=new THREE.Mesh(new THREE.CylinderGeometry(1.6,1.6,.005,96),new THREE.MeshStandardMaterial({color:0x9a6a52,roughness:.35,transparent:true,opacity:.55}));slip.position.y=.142;wheel.add(slip);
+const pan=new THREE.Mesh(new THREE.LatheGeometry([[0,0],[2.3,0],[2.45,.05],[2.5,.42],[2.42,.44],[2.36,.1],[0,.08]].map(([x,y])=>new THREE.Vector2(x,y-.32)),96),new THREE.MeshStandardMaterial({color:0x2c3a40,roughness:.6}));pan.receiveShadow=true;wheel.add(pan);
+// throwing water drops on the head
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(40,40),new THREE.ShadowMaterial({opacity:.28}));ground.rotation.x=-Math.PI/2;ground.position.y=-.32;ground.receiveShadow=true;scene.add(ground);
+
+const shelf=new THREE.Group();shelf.visible=false;scene.add(shelf);
+const woodC=mk(512,64),wx=woodC.getContext('2d');{const r=rng(11);wx.fillStyle='#9a6b45';wx.fillRect(0,0,512,64);for(let i=0;i<60;i++){wx.strokeStyle=`rgba(${r()<.5?70:150},${r()<.5?40:95},20,${.15+r()*.25})`;wx.lineWidth=.5+r()*1.6;wx.beginPath();const y=r()*64;wx.moveTo(0,y);for(let x=0;x<=512;x+=32)wx.lineTo(x,y+Math.sin(x*.02+i)*3);wx.stroke()}}
+const woodT=new THREE.CanvasTexture(woodC);woodT.colorSpace=THREE.SRGBColorSpace;
+const plank=new THREE.Mesh(new THREE.BoxGeometry(8,.14,1.7),new THREE.MeshStandardMaterial({map:woodT,roughness:.6}));plank.position.y=.07;plank.castShadow=plank.receiveShadow=true;shelf.add(plank);
+const wall=new THREE.Mesh(new THREE.PlaneGeometry(30,14),new THREE.MeshStandardMaterial({color:0xdccbb8,roughness:.95}));wall.position.set(0,3,-.9);wall.receiveShadow=true;shelf.add(wall);
+[[2.4,.9,.26,1.25,0x7a2f22],[2.72,.9,.22,1.05,0x2f4b45],[3.0,.9,.3,1.35,0xc9b48c]].forEach(([x,_,w,h,c],i)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,1.0),new THREE.MeshStandardMaterial({color:c,roughness:.7}));b.position.set(x,.14+h/2,0);if(i==2){b.rotation.z=.22;b.position.x+=.12}b.castShadow=b.receiveShadow=true;shelf.add(b)});
+const winC=mk(256,256),wc=winC.getContext('2d');wc.fillStyle='#000';wc.fillRect(0,0,256,256);wc.fillStyle='#fff';for(const[x,y]of[[40,40],[132,40],[40,132],[132,132]])wc.fillRect(x,y,84,84);
+const winT=new THREE.CanvasTexture(winC);winT.colorSpace=THREE.SRGBColorSpace;
+const sun=new THREE.SpotLight(0xffd9a8,0,30,.5,.35,0);sun.position.set(-6,6,5);sun.map=winT;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.target.position.set(.5,1.5,-.9);shelf.add(sun,sun.target);
+
+/* ---------- sparks ---------- */
+const SN=260,spG=new THREE.BufferGeometry(),spP=new Float32Array(SN*3),spV=[];
+for(let i=0;i<SN;i++)spV.push([0,0,0,0]);spG.setAttribute('position',new THREE.BufferAttribute(spP,3));
+const sparks=new THREE.Points(spG,new THREE.PointsMaterial({color:0xffa040,size:.06,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));sparks.visible=false;scene.add(sparks);
+function seedSparks(){for(let i=0;i<SN;i++){const a=Math.random()*6.28,rr=.4+Math.random()*1.4;spP.set([Math.cos(a)*rr,Math.random()*H,Math.sin(a)*rr],i*3);spV[i]=[(Math.random()-.5)*.3,.6+Math.random()*1.4,(Math.random()-.5)*.3]}}
+
+/* ---------- UI build ---------- */
+$('forms').innerHTML=Object.keys(FORMS).map(n=>`<button class="chip" aria-pressed="${n==formName}" data-f="${n}">${n}</button>`).join('');
+$('glazes').innerHTML=GLAZES.map((g,i)=>`<button class="gz" data-g="${i}" aria-pressed="false" aria-label="${g.n}" title="${g.n}" style="background:radial-gradient(circle at 35% 30%,${g.rim} 0%,${g.base} 38%,${g.deep} 100%)"></button>`).join('');
+const setPressed=(sel,el)=>document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',b===el));
+
+function vol(){ // litres (1 unit = 10 cm)
+  let o=0,i=0;const P=profile;
+  for(let j=1;j<P.length;j++){const a=P[j-1],b=P[j],dy=b.y-a.y,rr=(a.x+b.x)/2;if(dy>0)o+=Math.PI*rr*rr*dy;else i+=Math.PI*rr*rr*-dy}
+  return{hold:i,clay:o-i}
+}
+function updateTag(){
+  const v=vol(),wide=Math.max(...knots)*20,g=glaze;
+  const price=Math.round(34+H*14+v.hold*22+(g?g.extra:0));
+  $('tName').textContent=formName;$('formName').textContent=formName;
+  $('tBy').textContent=`Shaped by you · ${g?(fired?g.n+', fired':g.n+', raw'):'raw clay'}`;
+  $('tH').textContent=Math.round(H*10)+' cm';$('tW').textContent=Math.round(wide)+' cm';
+  $('tV').textContent=v.hold.toFixed(v.hold<1?2:1)+' L';$('tKg').textContent=(v.clay*2.1).toFixed(1)+' kg';
+  $('tP').textContent='$'+price;$('hv').textContent=Math.round(H*10)+' cm';$('h').value=Math.round(H*10);
+}
+function applyMat(){
+  if(!glaze){pot.material=clayMat;return}
+  const t=texFor(glaze);
+  if(fired){firedMat.map=t.t;firedMat.roughnessMap=t.mt;firedMat.clearcoatMap=t.mt;firedMat.needsUpdate=true;pot.material=firedMat}
+  else{rawMat.map=t.rt;rawMat.needsUpdate=true;pot.material=rawMat}
+  $('gState').textContent=glaze.n.toLowerCase();$('kState').textContent=fired?'fired':'cold';
+  $('gname').innerHTML=`<b>${glaze.n}</b><br>${glaze.d}`;$('stamp').classList.toggle('on',fired);$('fire').textContent=fired?'Throw another':'Fire it · 1305°C';
+}
+function unfire(){if(fired){fired=false;applyMat();toast('Fresh clay — fired pieces can’t be reshaped, so here’s a new one.')}}
+
+$('forms').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;pushHist();unfire();formName=b.dataset.f;tweenTo([...FORMS[formName].r],FORMS[formName].h/10);setPressed('.chip',b)};
+$('glazes').onclick=e=>{const b=e.target.closest('[data-g]');if(!b)return;glaze=GLAZES[+b.dataset.g];setPressed('.gz',b);applyMat();updateTag()};
+$('h').oninput=e=>{unfire();H=+e.target.value/10;buildPot()};$('h').onchange=()=>pushHist();
+let spin=.45;$('sp').oninput=e=>spin=+e.target.value/100;
+$('undo').onclick=()=>{const s=hist.pop();if(!s)return toast('Nothing to undo yet.');unfire();knots=s.k;H=s.H;formName=s.formName;buildPot()};
+$('reset').onclick=()=>{pushHist();fired=false;glaze=null;setPressed('.gz',null);$('gState').textContent='unglazed';$('kState').textContent='cold';$('gname').textContent='Pick a glaze. It goes on chalky — the kiln does the rest.';$('stamp').classList.remove('on');$('fire').textContent='Fire it · 1305°C';applyMat();tweenTo([...FORMS[formName].r],H)};
+$('reserve').onclick=()=>{$('cartN').textContent=+$('cartN').textContent+1;toast(`${formName} in ${glaze?glaze.n:'raw clay'} added — this is a concept store, so nothing is charged.`)};
+$('cartBtn').onclick=()=>toast('Concept demo — the basket is just for show.');
+function setView(v){view=v;setPressed('.mini [id^=v]',$(v=='wheel'?'vWheel':'vShelf'));document.body.classList.toggle('shelf',v=='shelf');wheel.visible=ground.visible=v=='wheel';shelf.visible=v=='shelf';sun.intensity=v=='shelf'?42:0;key.intensity=v=='shelf'?.8:2.2;camGoal=goal()}
+function goal(){const n=Math.max(1,.98/cam.aspect);return view=='shelf'?[2.4*n,2.4,7.6*n]:[0,3.4,9.6*n]}
+$('vWheel').onclick=()=>setView('wheel');$('vShelf').onclick=()=>setView('shelf');
+const toStage=()=>{if($('stage').getBoundingClientRect().top<-80)$('stage').scrollIntoView({behavior:rm?'auto':'smooth'})};$('vShelf').addEventListener('click',toStage);$('fire').addEventListener('click',toStage);
+
+/* ---------- firing ---------- */
+let fireT=-1;
+$('fire').onclick=()=>{
+  if(fired){$('reset').click();return}
+  if(!glaze){toast('Dip it first — pick a glaze.');$('glazes').querySelector('.gz').focus();return}
+  if(fireT>=0)return;fireT=0;seedSparks();sparks.visible=true;$('temp').classList.add('on');$('fire').disabled=true;
+};
+function fireStep(dt){
+  fireT+=dt/(rm?1.5:4.2);const t=Math.min(fireT,1),heat=Math.sin(Math.PI*t);
+  $('glow').style.opacity=(heat*.9).toFixed(3);
+  const temp=Math.round(20+1285*Math.min(1,t/.55)*(t>.55?1-(t-.55)/.45*.98:1));
+  $('tempN').textContent=temp;$('tempS').textContent=t<.55?'Kiln heating · cone 10':'Cooling · opening the door soon';
+  pot.material.emissive?.setRGB(heat*1.4,heat*.42,heat*.06);
+  if(t>.55&&!fired){fired=true;$('hint').classList.add('gone');applyMat();updateTag()}
+  for(let i=0;i<SN;i++){spP[i*3]+=spV[i][0]*dt;spP[i*3+1]+=spV[i][1]*dt;spP[i*3+2]+=spV[i][2]*dt;if(spP[i*3+1]>H+1.2)spP[i*3+1]=0}
+  spG.attributes.position.needsUpdate=true;sparks.material.opacity=heat;
+  if(fireT>=1){fireT=-1;sparks.visible=false;$('temp').classList.remove('on');$('glow').style.opacity=0;$('fire').disabled=false;pot.material.emissive?.setRGB(0,0,0);clayMat.emissive.setRGB(0,0,0);rawMat.emissive.setRGB(0,0,0);toast(`Out of the kiln: ${glaze.n} ${formName.toLowerCase()}. Spin it, or see it on a shelf.`)}
+}
+
+/* ---------- sculpting ---------- */
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let drag=null;
+function hit(e){const b=cv.getBoundingClientRect();ptr.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);ray.setFromCamera(ptr,cam);return ray.intersectObject(pot)[0]}
+cv.addEventListener('pointerdown',e=>{
+  const h=hit(e);if(!h)return;
+  if(fireT>=0)return;
+  ctl.enabled=false;cv.setPointerCapture(e.pointerId);
+  const c=new THREE.Vector3(0,h.point.y,0).project(cam),b=cv.getBoundingClientRect(),cx=(c.x+1)/2*b.width+b.left;
+  drag={x:e.clientX,y:e.clientY,side:e.clientX>=cx?1:-1,f:(h.point.y-BASE_Y)/H,k:[...knots],H0:H};pushHist();unfire();
+  $('hint').classList.add('gone');formName=formName.includes('yours')?formName:formName+', yours';
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag){const h=hit(e);cv.style.cursor=h&&fireT<0?'ew-resize':'grab';return}
+  const dr=(e.clientX-drag.x)*drag.side*.0045;
+  knots=drag.k.map((r,i)=>{const w=Math.exp(-((i/(K-1)-drag.f)**2)/(2*.15**2));return Math.min(1.7,Math.max(.14,r+dr*w))});
+  if(drag.f>.88)H=Math.min(3.6,Math.max(.8,drag.H0-(e.clientY-drag.y)*.006));
+  buildPot();
+});
+const end=()=>{if(drag){drag=null;ctl.enabled=true}};cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key=='z'){e.preventDefault();$('undo').click()}});
+
+/* ---------- tweening + loop ---------- */
+let tw=null,camGoal=null;
+function tweenTo(k,h){tw={a:[...knots],b:k,ha:H,hb:h,t:0};}
+function resize(){const w=cv.clientWidth,h=cv.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w/h<.8)cam.setViewOffset(w,h,0,-h*.13,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix();if(!drag&&ready)camGoal=goal()}
+let ready=false;
+new ResizeObserver(resize).observe(cv);resize();
+buildPot();applyMat();camGoal=goal();cam.position.set(...camGoal);ready=true;
+const clock=new THREE.Clock();let camT=0;
+R.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05);
+  if(tw){tw.t=Math.min(1,tw.t+dt*2.2);const e=1-(1-tw.t)**3;knots=tw.a.map((a,i)=>a+(tw.b[i]-a)*e);H=tw.ha+(tw.hb-tw.ha)*e;buildPot();if(tw.t>=1)tw=null}
+  const s=view=='wheel'?spin*7:0;potG.rotation.y+=s*dt;head.rotation.y+=s*dt;slip.rotation.y+=s*dt;
+  if(fireT>=0)fireStep(dt);
+  const ty=BASE_Y+H*.46;ctl.target.y+=(ty-ctl.target.y)*.08;
+  if(camGoal){camT+=dt;const g=new THREE.Vector3(...camGoal);cam.position.lerp(g,.05);if(cam.position.distanceTo(g)<.02||camT>2.5){camGoal=null;camT=0}}
+  ctl.update();R.render(scene,cam);
+});
+$('loading').remove();
+}
+</script>
+</body>
+</html>
